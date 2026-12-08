@@ -1,0 +1,52 @@
+name: 首尔场票价页定时更新
+
+# cron 用 UTC（= 北京 -8）。避开整点高峰用 01/31 分。
+# 对应北京时间：09:01 / 12:01 / 14:01 / 17:31，每天四次，与原本地自动化一致。
+on:
+  schedule:
+    - cron: '1 1,4,6 * * *'
+    - cron: '31 9 * * *'
+  workflow_dispatch:   # Actions 页面手动跑，方便临时更新
+
+permissions:
+  contents: write
+
+# 与巡逻共用 group：两者都会 push 仓库，串行避免 git 冲突。
+# 同一 group 的任务会排队，不会互相覆盖。
+concurrency:
+  group: tkb-cloud
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: 设置 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 生成票价页
+        env:
+          TZ: Asia/Shanghai
+        run: python cloud_site.py
+
+      - name: 提交页面与快照
+        if: success()
+        run: |
+          git config user.name "site-update-bot"
+          git config user.email "site-update-bot@users.noreply.github.com"
+          git add -f site/index.html site/index.csv reports/snapshot_ticketbay_7002_cloud.json
+          if git diff --cached --quiet; then
+            echo "页面无变化"
+          else
+            git commit -m "chore: update ticket price page [skip ci]"
+            git push origin HEAD:${{ github.ref_name }}
+          fi
