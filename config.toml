@@ -1,0 +1,109 @@
+# ============================================================
+#  Ticketbay 低价票监控 · 配置
+#  改完直接保存，下一轮生效（常驻模式无需重启；一次性模式下次运行生效）
+# ============================================================
+
+[monitor]
+# 目标演出 ID（地址里 /product/7002/ 的那个数字）
+product_id = 7002
+base_url = "https://www.ticketbay.co.kr"
+
+# 检查频率（秒）。900 = 每 15 分钟。
+# 站点是 SSR，一轮通常只发 1~2 个请求，15 分钟足够灵敏且对站点友好。
+interval_seconds = 900
+
+timeout_seconds = 20
+retries = 3
+# 失败后的重试等待（秒），逐次递增
+retry_backoff_seconds = [2, 6, 15]
+# 翻页之间的间隔（秒），礼貌抓取
+page_delay_seconds = 0.6
+page_size = 10          # 站点固定每页 10 条，不要改
+max_pages = 10          # 兜底页数上限，防止异常情况下无限翻页
+
+# 列表默认按价格升序；打开后，一旦整页最低价 ≥ 阈值就停止翻页（通常 1 个请求搞定）
+stop_when_price_above_threshold = true
+
+
+[filter]
+# 价格阈值（원）。低于此值才通知
+max_price = 200000
+
+# 比较哪个价格：price = 单张价（默认） / total_price = 整单总价
+price_field = "price"
+
+# 排除这些"日"的场次 —— 24 表示所有 24 号（2026-12-24）
+exclude_month_days = [24]
+
+# 额外排除的具体日期（YYYY-MM-DD），一般留空
+exclude_dates = []
+
+# 白名单：非空时只通知这些日期，例如 ["2026-12-25", "2026-12-26"]
+only_dates = []
+
+# 只通知这些状态。SALE = 在售可下单
+allowed_status = ["SALE"]
+
+
+[dedup]
+# 同一条票，再次通知的触发条件（三条满足其一即通知）：
+#   1) 降价 ≥ reprice_abs（원）
+#   2) 降价幅度 ≥ reprice_ratio（5%）
+#   3) 消失超过 reappear_after_minutes 后重新出现（下架重挂，视为新机会）
+reprice_abs = 20000
+reprice_ratio = 0.05
+reappear_after_minutes = 720
+
+# 同价重复提醒间隔（分钟）。0 = 关闭：同一条票同价只提醒一次
+renotify_same_price_minutes = 0
+
+# 状态文件里超过这么多天没出现的记录会被清理
+state_ttl_days = 30
+
+# 单条消息最多列几条（其余写进 data/hits/）
+max_items_per_message = 8
+
+# 没有符合条件的票时，是否也发一条"一切正常"（默认关，避免噪音）
+notify_when_empty = false
+
+
+[notify]
+# 启用的渠道，可多选：console / file / wecom / serverchan / telegram / email
+# console = 打印到窗口；file = 写进 data/hits/*.md（零配置，先跑起来用它）
+channels = ["console", "file"]
+
+[notify.file]
+dir = "data/hits"
+
+# —— 企业微信群机器人：群设置 → 群机器人 → 添加 → 复制 Webhook 地址 ——
+[notify.wecom]
+webhook = ""
+
+# —— Server酱：https://sct.ftqq.com 取 SendKey，推到微信 ——
+[notify.serverchan]
+send_key = ""
+
+# —— Telegram Bot ——
+[notify.telegram]
+bot_token = ""
+chat_id = ""
+
+# —— 邮件（QQ 邮箱需用授权码，不是登录密码）——
+[notify.email]
+smtp_host = ""          # 例：smtp.qq.com
+smtp_port = 465
+username = ""
+password = ""
+from_addr = ""
+to_addrs = []
+
+
+[health]
+# 连续失败这么多次才告警（避免偶发抖动打扰）
+fail_alert_after = 3
+# 同类告警的冷却时间（分钟）
+alert_cooldown_minutes = 360
+# 页面结构变化时立即告警
+structure_alert = true
+# 解析异常时保存现场 HTML 到 data/debug/，便于事后修规则
+save_error_html = true
