@@ -1,17 +1,17 @@
 name: 首尔场票价页定时更新
 
-# cron 用 UTC（= 北京 -8）。北京每两小时更新一次，错开整点 5 分钟（GitHub 整点是高峰，易延迟/丢弃）。
-# 北京 2/4/6/.../0 点05分 = UTC 18/20/22/.../16 点05分。
+# GitHub 的 schedule 在整点/低频时容易被丢弃，改为每 5 分钟调度一次，
+# 由工作流内部判断距离上次实际更新是否满 90 分钟，不满就跳过。
+# 这样即使某次调度被丢弃，5 分钟内也会有下一次机会补上。
 on:
   schedule:
-    - cron: '5 0,2,4,6,8,10,12,14,16,18,20,22 * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:   # Actions 页面手动跑，方便临时更新
 
 permissions:
   contents: write
 
 # 与巡逻共用 group：两者都会 push 仓库，串行避免 git 冲突。
-# 同一 group 的任务会排队，不会互相覆盖。
 concurrency:
   group: tkb-cloud
   cancel-in-progress: false
@@ -27,22 +27,39 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
+      - name: 判断是否到更新窗口
+        id: gate
+        run: |
+          now=$(date -u +%s)
+          last=$(cat site/last_update_ts 2>/dev/null || echo 0)
+          if [ $((now - last)) -lt 5400 ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "SKIP: 距上次更新不足 90 分钟（now=$now last=$last）"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "RUN: 执行更新（now=$now last=$last）"
+          fi
+
       - name: 设置 Python 3.11
+        if: steps.gate.outputs.run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
       - name: 生成票价页
+        if: steps.gate.outputs.run == 'true'
         env:
           TZ: Asia/Shanghai
-        run: python cloud_site.py
+        run: |
+          python cloud_site.py
+          date -u +%s > site/last_update_ts
 
       - name: 提交页面与快照
-        if: success()
+        if: success() && steps.gate.outputs.run == 'true'
         run: |
           git config user.name "site-update-bot"
           git config user.email "site-update-bot@users.noreply.github.com"
-          git add -f site/index.html site/index.csv reports/snapshot_ticketbay_7002_cloud.json
+          git add -f site/index.html site/index.csv site/last_update_ts reports/snapshot_ticketbay_7002_cloud.json
           if git diff --cached --quiet; then
             echo "页面无变化"
           else
