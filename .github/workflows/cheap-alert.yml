@@ -12,8 +12,9 @@ permissions:
   contents: write
 
 # 同一时间只跑一个实例，避免状态文件写冲突
+# 与票价页更新共用 group：两者都会 push 仓库，串行避免 git 冲突
 concurrency:
-  group: cheap-alert
+  group: tkb-cloud
   cancel-in-progress: false
 
 jobs:
