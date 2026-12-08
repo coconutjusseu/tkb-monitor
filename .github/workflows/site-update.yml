@@ -1,17 +1,19 @@
 name: 首尔场票价页定时更新
 
-# GitHub 的 schedule 在整点/低频时容易被丢弃，改为每 5 分钟调度一次，
-# 由工作流内部判断距离上次实际更新是否满 90 分钟，不满就跳过。
-# 这样即使某次调度被丢弃，5 分钟内也会有下一次机会补上。
+# GitHub 本仓库的 schedule 调度器实测从不触发（历史运行全为 workflow_dispatch）。
+# 因此改用「自我接力」：每次运行末尾触发 relay，relay 等待 2 小时后
+# 再 dispatch 回本工作流。workflow_dispatch 是 GitHub 文档明确的例外，
+# 用内置 GITHUB_TOKEN 调用也一定会产生新运行，不依赖 schedule。
 on:
+  workflow_dispatch:
+  # schedule 保留作为备用：万一将来 GitHub 修好了，多一层保障
   schedule:
-    - cron: '*/5 * * * *'
-  workflow_dispatch:   # Actions 页面手动跑，方便临时更新
+    - cron: '5 */2 * * *'
 
 permissions:
   contents: write
+  actions: write
 
-# 与巡逻共用 group：两者都会 push 仓库，串行避免 git 冲突。
 concurrency:
   group: tkb-cloud
   cancel-in-progress: false
@@ -32,9 +34,9 @@ jobs:
         run: |
           now=$(date -u +%s)
           last=$(cat site/last_update_ts 2>/dev/null || echo 0)
-          if [ $((now - last)) -lt 5400 ]; then
+          if [ $((now - last)) -lt 6300 ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "SKIP: 距上次更新不足 90 分钟（now=$now last=$last）"
+            echo "SKIP: 距上次更新不足 105 分钟（now=$now last=$last）"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
             echo "RUN: 执行更新（now=$now last=$last）"
@@ -66,3 +68,17 @@ jobs:
             git commit -m "chore: update ticket price page [skip ci]"
             git push origin HEAD:${{ github.ref_name }}
           fi
+
+      # 无论本次成功/跳过都排下一次，链条不会断
+      - name: 排下一次更新（2 小时后）
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -sS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/timer-relay.yml/dispatches" \
+            -d '{"ref":"${{ github.ref_name }}"}'
+          echo "已排下一次 relay"
