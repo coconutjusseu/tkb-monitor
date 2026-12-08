@@ -1,0 +1,40 @@
+name: 定时中继（每2小时触发票价页更新）
+
+# 只做一件事：等待约 2 小时后 dispatch 票价页更新工作流。
+# 绕开 GitHub schedule 调度器（本仓库实测从不触发 schedule 事件）。
+# workflow_dispatch 是 GitHub 文档明确的例外：即使内置 GITHUB_TOKEN
+# 触发也一定会产生新运行，不依赖 schedule。
+on:
+  workflow_dispatch:
+    inputs:
+      wait_seconds:
+        description: '等待秒数（默认 6900 ≈ 115 分钟，测试时可设小）'
+        required: false
+        default: '6900'
+
+permissions:
+  actions: write
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 125
+    steps:
+      - name: 等待
+        run: |
+          W="${{ inputs.wait_seconds }}"
+          [ -z "$W" ] && W=6900
+          echo "等待 $W 秒"
+          sleep "$W"
+
+      - name: 触发票价页更新
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -sS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/site-update.yml/dispatches" \
+            -d '{"ref":"${{ github.ref_name }}"}'
+          echo "已触发票价页更新"
