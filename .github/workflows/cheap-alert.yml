@@ -1,0 +1,55 @@
+name: THE BOYZ 25/26 一层好价巡逻
+
+# UTC 时间，比北京时间晚 8 小时。01/31 分跑，避开整点高峰（GitHub 整点排队会延迟）。
+# 实际对应北京时间每小时的 09:01、09:31、10:01、10:31 …… 以此类推，全天 48 次。
+on:
+  schedule:
+    - cron: '1,31 * * * *'
+  workflow_dispatch:   # 允许在 Actions 页面手动点「Run workflow」测试
+
+# 需要写权限，才能把去重状态 commit 回仓库实现跨次运行持久化
+permissions:
+  contents: write
+
+# 同一时间只跑一个实例，避免状态文件写冲突
+concurrency:
+  group: cheap-alert
+  cancel-in-progress: false
+
+jobs:
+  patrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: 设置 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 运行巡逻
+        env:
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          CHEAP_ALERT_STATE: ${{ github.workspace }}/data/cheap_alert_state.json
+          TZ: Asia/Shanghai
+        run: python cheap_alert.py
+
+      - name: 保存去重状态到仓库
+        if: always()
+        run: |
+          git config user.name "cheap-alert-bot"
+          git config user.email "cheap-alert-bot@users.noreply.github.com"
+          # 每次都写一个时间戳，保证仓库持续有活动（GitHub 会因 60 天无活动停掉定时任务）
+          date -u +%Y-%m-%dT%H:%M:%SZ > data/last_run.txt
+          git add -f data/cheap_alert_state.json data/last_run.txt
+          if git diff --cached --quiet; then
+            echo "状态无变化"
+          else
+            git commit -m "chore: update alert state [skip ci]"
+            git push origin HEAD:${{ github.ref_name }}
+          fi
