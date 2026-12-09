@@ -1,17 +1,23 @@
 name: THE BOYZ 25/26 一层好价巡逻
 
-# UTC 时间，比北京时间晚 8 小时。01/31 分跑，避开整点高峰（GitHub 整点排队会延迟）。
-# 实际对应北京时间每小时的 09:01、09:31、10:01、10:31 …… 以此类推，全天 48 次。
+# GitHub 本仓库的 schedule 调度器实测从不触发，改用自我接力：
+# 每次巡逻结束 dispatch cheap-relay，relay 等 25 分钟后 dispatch 回本工作流。
+# 依然保留 schedule 作为备用（万一 GitHub 修好了）。
 on:
+  workflow_dispatch:
+    inputs:
+      wait_seconds:
+        description: '接力等待秒数（默认1500=25分钟；测试可设20）'
+        required: false
+        default: '1500'
   schedule:
     - cron: '1,31 * * * *'
-  workflow_dispatch:   # 允许在 Actions 页面手动点「Run workflow」测试
 
-# 需要写权限，才能把去重状态 commit 回仓库实现跨次运行持久化
+# contents: write 用于把去重状态 commit 回仓库；actions: write 用于触发接力
 permissions:
   contents: write
+  actions: write
 
-# 同一时间只跑一个实例，避免状态文件写冲突
 # 与票价页更新共用 group：两者都会 push 仓库，串行避免 git 冲突
 concurrency:
   group: tkb-cloud
@@ -45,7 +51,7 @@ jobs:
         run: |
           git config user.name "cheap-alert-bot"
           git config user.email "cheap-alert-bot@users.noreply.github.com"
-          # 每次都写一个时间戳，保证仓库持续有活动（GitHub 会因 60 天无活动停掉定时任务）
+          # 每次都写一个时间戳，保证仓库持续有活动
           date -u +%Y-%m-%dT%H:%M:%SZ > data/last_run.txt
           git add -f data/cheap_alert_state.json data/last_run.txt
           if git diff --cached --quiet; then
@@ -54,3 +60,18 @@ jobs:
             git commit -m "chore: update alert state [skip ci]"
             git push origin HEAD:${{ github.ref_name }}
           fi
+
+      # 无论本次成功/失败都排下一次，链条不会断
+      - name: 排下一次巡逻（25 分钟后）
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WAIT: ${{ github.event.inputs.wait_seconds || '1500' }}
+        run: |
+          curl -sS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/cheap-relay.yml/dispatches" \
+            -d "{\"ref\":\"${{ github.ref_name }}\",\"inputs\":{\"wait_seconds\":\"$WAIT\"}}"
+          echo "已排下一次巡逻中继（wait=$WAIT）"
