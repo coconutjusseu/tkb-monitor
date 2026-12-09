@@ -246,7 +246,7 @@ def _floor_of(r: dict, name: str) -> str:
 
 def _location(r: dict) -> str:
     name = _norm(r.get("name")).replace("(존/블럭)", "").strip()
-    return " · ".join(p for p in (_floor_of(r, name), name.replace("구역", "区")) if p)
+    return " · ".join(p for p in (_floor_of(r, name), name.replace("구역", "区").replace("실질", "实际").replace("통로", "过道").replace("열", "排")) if p)
 
 
 def _location_short(r: dict) -> str:
@@ -316,7 +316,7 @@ def _row_key(r: dict) -> tuple:
 def _loc_cell(r: dict) -> str:
     """列表用短位置：楼层 · 区域 · 排号，和参考版一致。"""
     zone = _zone(r)
-    seat = _norm(r.get("seat_number"))
+    seat = _norm(r.get("seat_number")).replace("실질", "实际").replace("통로", "过道").replace("열", "排")
     parts = [p for p in (_floor_of(r, zone), zone.replace("구역", "区"), seat) if p]
     return " · ".join(parts)
 
