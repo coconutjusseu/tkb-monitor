@@ -111,7 +111,8 @@ def _is_1f(r: dict) -> bool:
         if match:
             zone = int(match.group(1))
         else:
-            return r.get("floor") == FLOOR
+            # 区域号无法确认时宁可不报，避免把错标楼层的二层票推给用户。
+            return False
     return 1 <= zone <= 15
 
 
@@ -149,7 +150,7 @@ def main() -> int:
             continue
         hits.append((price, r))
 
-    hits.sort(key=lambda x: (x[1]["perform_date"][:10], x[0]))
+    hits.sort(key=lambda x: (str(x[1].get("perform_date") or x[1].get("start_perform_date") or "")[:10], x[0]))
     cheapest = hits[0][0] if hits else None
 
     now = datetime.now()
