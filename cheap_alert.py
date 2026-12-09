@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -33,7 +34,7 @@ SENDKEY = os.environ.get("SERVERCHAN_SENDKEY", "").strip()
 DRYRUN = os.environ.get("CHEAP_ALERT_DRYRUN", "") == "1"
 DATES = {"2026-12-25", "2026-12-26"}
 FLOOR = "1층 (1F)"          # TKB 原始字段：一层看台
-THRESHOLD = 300_000          # 单张价 < 30 万원
+THRESHOLD = 300_000          # 单张价 ≤ 30 万원
 DROP_ABS = 20_000            # 同链接降价 2 万원以上再提醒
 REAPPEAR_HOURS = 6           # 消失 6 小时后重挂，视为新机会
 DETAIL = "https://www.ticketbay.co.kr/deal/detail?deal_seq=%d"
@@ -97,6 +98,23 @@ def _should_notify(rec: dict | None, price: int, now: datetime) -> tuple[bool, s
     return False, ""
 
 
+def _is_1f(r: dict) -> bool:
+    """优先按区域号判楼层，避免 Ticketbay 偶尔把 2F 区域错标为 1F。"""
+    area = str(r.get("area") or "").strip()
+    name = str(r.get("name") or "").strip()
+    if area.startswith("Floor") or name.startswith("Floor"):
+        return False
+    if area.isdigit():
+        zone = int(area)
+    else:
+        match = re.search(r"(?<!\d)(\d{1,2})\s*(?:구역|区)", f"{area} {name}")
+        if match:
+            zone = int(match.group(1))
+        else:
+            return r.get("floor") == FLOOR
+    return 1 <= zone <= 15
+
+
 def main() -> int:
     cfg = load_config()
     logger = setup_logger(cfg)
@@ -118,12 +136,16 @@ def main() -> int:
 
     hits = []
     for r in records.values():
-        if r.get("perform_date", "")[:10] not in DATES:
+        perform_date = str(r.get("perform_date") or r.get("start_perform_date") or "")
+        if perform_date[:10] not in DATES:
             continue
-        if r.get("floor") != FLOOR:
+        status = str(r.get("product_status") or "").upper()
+        if status and status != "SALE":
+            continue
+        if not _is_1f(r):
             continue
         price = int(r.get("price") or 0)
-        if price <= 0 or price >= THRESHOLD:
+        if price <= 0 or price > THRESHOLD:
             continue
         hits.append((price, r))
 
@@ -160,14 +182,24 @@ def main() -> int:
 
     lines = [f"【低价命中】{len(to_notify)} 张 · 12/25-26 一层 <{THRESHOLD:,}원"]
     for price, r, why in to_notify:
-        day = r["perform_date"][:10]
-        tm = r["perform_date"][11:16]
-        area = str(r.get("area") or "")
+        perform_date = str(r.get("perform_date") or r.get("start_perform_date") or "")
+        day = perform_date[:10]
+        tm = perform_date[11:16]
+        area = str(r.get("area") or "").strip()
+        area_label = f"{area}区" if area.isdigit() else area.replace("구역", "区")
         seat = str(r.get("name") or "").strip()
+        qty = int(r.get("sale_quantity") or 1)
+        together = "连座" if qty > 1 and r.get("is_together") == "YES" else ("多张" if qty > 1 else "单张")
+        ways = [label for key, label in (("is_use_delivery", "配送"), ("is_use_field", "现场"),
+                                         ("is_use_immediately", "即时"), ("is_use_etc", "其它"))
+                if r.get(key) == "YES"]
+        delivery = "/".join(ways) if ways else "交付方式未注明"
         note = str(r.get("description") or "").replace("\n", " ").strip()
         note_cn = translate_note(note)[:60] if note else ""
         lines.append(f"- {day} {tm} · {price:,}원（约 ¥{price * 0.005063:.0f}）· {why}")
-        lines.append(f"  {area}区 {seat} · {note_cn}")
+        lines.append(f"  {area_label} {seat} · {qty}张{together} · {delivery}")
+        if note_cn:
+            lines.append(f"  备注：{note_cn}")
         lines.append(f"  {DETAIL % int(r['id'])}")
     lines.append(f"抓取 {meta.get('fetched_at', '')} · 全站 {len(records)} 条")
     print("\n".join(lines))
