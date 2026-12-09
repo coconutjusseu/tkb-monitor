@@ -153,8 +153,12 @@ def main() -> int:
         if day not in WATCH:
             continue
         floor_limit = WATCH[day]
-        if floor_limit is not None and r.get("floor") != floor_limit:
-            continue
+        if floor_limit is not None:
+            if r.get("floor") != floor_limit:
+                continue
+            # Ticketbay 偶尔会把 26–42 区误标成 1F，必须二次校验区域号。
+            if not _is_valid_1f_area(r):
+                continue
         price = int(r.get("price") or 0)
         if price <= 0 or price > THRESHOLD:
             continue
