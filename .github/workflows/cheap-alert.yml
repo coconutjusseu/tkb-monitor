@@ -4,14 +4,6 @@ name: THE BOYZ 25/26 一层好价巡逻
 # 每次巡逻结束 dispatch cheap-relay，relay 等 25 分钟后 dispatch 回本工作流。
 # 依然保留 schedule 作为备用（万一 GitHub 修好了）。
 on:
-  # 监控代码或规则更新后自动启动一次巡逻，也用于首次部署时引导自我接力链。
-  push:
-    branches: [main]
-    paths:
-      - "cheap_alert.py"
-      - "ticket_monitor/**"
-      - "config.toml"
-      - ".github/workflows/cheap-alert.yml"
   workflow_dispatch:
     inputs:
       wait_seconds:
@@ -74,12 +66,11 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WAIT: ${{ github.event.inputs.wait_seconds || '1500' }}
         run: |
           curl -sS -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/${{ github.repository }}/actions/workflows/cheap-relay.yml/dispatches" \
-            -d "{\"ref\":\"${{ github.ref_name }}\",\"inputs\":{\"wait_seconds\":\"$WAIT\"}}"
-          echo "已排下一次巡逻中继（wait=$WAIT）"
+            -d "{\"ref\":\"${{ github.ref_name }}\"}"
+          echo "已排下一次巡逻中继（固定 25 分钟）"
