@@ -175,7 +175,7 @@ def main() -> int:
     _save_state(state)
 
     if not to_notify:
-        line = f"无新低价票 · 25/26 一层 <{THRESHOLD:,}원 当前 {len(hits)} 条"
+        line = f"无新低价票 · 25/26 一层 ≤{THRESHOLD:,}원 当前 {len(hits)} 条"
         if cheapest:
             line += f"，最低 {cheapest:,}원"
         print(line)
