@@ -1,85 +1,130 @@
-# THE BOYZ 2026 首尔场 · 票价页与好价巡逻
+# THE BOYZ 2026 首尔场｜票价整理与低价提醒
 
-这个仓库是给 **THE BOYZ 2026 首尔场（12/24–12/27）** 做二级市场票价整理用的：一边自动更新一张在售票价目表网页，一边盯着 **12/25 一层**、**12/27 任意楼层** 有没有 30 万韩元及以下的低价票，有就推微信提醒。
+这个项目主要做两件事：
 
-数据来自公开票务站 [Ticketbay](https://www.ticketbay.co.kr)（商品 ID 7002），不是官方数据，也不涉及任何交易，只是自己看票 + 给同担做工具。
+1. **整理 Ticketbay 在售票价**：自动更新票价网页，方便按日期、楼层、区域和价格查看。
+2. **监控目标低价票**：发现符合条件的新挂商品或降价商品时，通过微信发送提醒。
 
-## 能直接看的东西
+数据来自 Ticketbay 公开在售页面，仅供查询和个人整理。项目与 Ticketbay、主办方及官方票务无关，不提供代购或自动下单。
 
-- **票价目表网页**：https://ticketbay-price-list.app.workbuddy.host/?sharecode=UVHEC2VL36
-  按场次分组、单张价从低到高排列，可筛选楼层/区域，对比上一轮显示涨跌，页尾可展开「更新说明」。
-- **本仓库 `site/index.html`**：网页的数据源。上面那个链接在打开时会拉取这里的最新版本显示，所以本文件更新后网页不用重新发布。
-- **`site/index.csv`**：同一份数据的表格版，可下载。
+---
 
-## 两条自动任务
+## 直接查看票价
 
-都在 GitHub Actions 上跑，**不需要本地电脑开机**。
+**[打开 THE BOYZ 首尔场票价表](https://ticketbay-price-list.app.workbuddy.host/?sharecode=UVHEC2VL36)**
 
-| 工作流 | 做什么 | 节奏 | 产物 |
-| --- | --- | --- | --- |
-| `site-update.yml`（首尔场票价页定时更新） | 抓取在售票价 → 重新生成网页和 CSV → 提交回仓库 | 约每 2 小时 | `site/index.html`、`site/index.csv` |
-| `cheap-alert.yml`（25一层/27任意 好价巡逻） | 只盯 **12/25 一层（1F）** 和 **12/27 任意楼层**、单张价 ≤ 300,000 원的票，命中推微信 | 约每 25–30 分钟 | 微信提醒（Server酱），去重状态写回仓库 |
+票价表覆盖 12/24–12/27 场次，主要功能：
 
-巡逻的判定条件（在 `cheap_alert.py` 顶部的 `WATCH` / `THRESHOLD`）：
+- 按演出日期查看在售商品，价格由低到高排列。
+- 按楼层、区域筛选，查看座位排数、票数和交付方式。
+- 对比同一条 Ticketbay 商品链接上一轮的价格变化。
+- 查看卖家备注及中文对照，必要时展开韩文原文核对。
+- 下载 CSV 表格。
 
-- **12/25**：只看一层看台 `1층 (1F)`，并且区域号必须为 **1–15 区**；即使 Ticketbay 把 26–42 区误标成 1F，也会排除。
-- **12/27**：任意楼层（一层 1F / 二层 2F / 内场 Floor 都算）
-- 价格死线：两个场次均为单张 ≤ `300,000` 원
-- 再次提醒：同链接降价 ≥ 2 万원，或消失 6 小时后重新挂出
-- 12/26 已不再监控（2026-12-09 用户调整）
+价格变化按 **Ticketbay 商品 ID** 对比，不按“同一区、同一排”配对。相同位置可能是不同卖家发布的不同商品，因此新链接会显示为新挂出。
 
-巡逻**只读抓取**，不写票价页快照、不改 `site/`，所以不会影响网页的涨跌对比基准。
+---
 
-## 为什么用「自我接力」而不是 GitHub 定时
+## 自动任务
 
-这个仓库实测 GitHub 自带的 `schedule` 调度器从不触发（运行记录里全是手动触发）。所以两条任务都改成了自我接力：每轮跑完，用 GitHub 内置令牌触发一个中继工作流（下面两个 `*-relay.yml`），中继等待一段时间后触发回主任务，链条自己维持。定时任务里仍保留 `schedule` 作为备用。
+两项任务都由 GitHub Actions 在云端运行，不需要自己的电脑保持开机。
 
-运行记录入口：仓库页面上方 **Actions** 标签。
+| 任务 | 做什么 | 运行间隔 |
+| --- | --- | --- |
+| 首尔场票价页更新 | 重新抓取在售商品，生成网页和 CSV | 约 2 小时 |
+| 好价巡逻 | 检查目标场次的低价票，命中后推送微信 | 约 25–30 分钟 |
 
-## 目录说明
+### 票价页更新
 
-```
-cloud_site.py              生成票价页（抓取 → 渲染 → site/）
-cheap_alert.py             好价巡逻（命中推微信）
-config.toml                抓取参数、过滤器、告警渠道配置
-ticket_monitor/            抓取/解析/渲染/翻译等核心代码
-  report.py                抓取与页面渲染（含更新说明渲染）
-  note_exact.py / note_cn.py  韩文备注 → 中文对照词典
-  fetcher.py / parser.py    Ticketbay 公开接口抓取与解析
-  rules.py / state.py / runner.py / config.py / notifiers.py
-site/
-  index.html               票价页数据源（线上链接拉的就是它）
-  index.csv                可下载的表格版
-  last_update_ts           上次更新时间戳（用于更新间隔判断）
-reports/snapshot_ticketbay_7002_cloud.json   上一轮数据快照，用作涨跌对比基准
-data/
-  cheap_alert_state.json   巡逻去重状态（每次运行写回仓库）
-  last_run.txt             最近一次巡逻时间
-.github/workflows/
-  site-update.yml / timer-relay.yml      票价页更新 + 其中继
-  cheap-alert.yml / cheap-relay.yml      好价巡逻 + 其中继
-更新说明.md                网页页尾「更新说明」折叠块的内容源
-云端部署说明.md            最初搭建时的部署步骤（部分频率描述已过时，以本 README 为准）
-```
+每轮抓取 Ticketbay 当前公开在售商品，并更新：
 
-## 手动触发（想立刻跑一次）
+- `site/index.html`：票价网页读取的数据。
+- `site/index.csv`：可下载的表格。
+- `reports/snapshot_ticketbay_7002_cloud.json`：本轮数据快照，用于下一轮比较价格变化。
 
-仓库页面 → **Actions** → 左侧选 `首尔场票价页定时更新` 或 `THE BOYZ 25一层/27任意 好价巡逻` → 右侧 **Run workflow** → 绿色按钮 **Run workflow**。
+网页通过上方的 WorkBuddy 链接读取仓库中的最新页面数据。更新任务设有 **105 分钟间隔保护**：距离上次成功更新太近时会跳过，避免短时间重复更新。
 
-票价页更新有 105 分钟间隔判断：距上次更新太近时本轮会跳过，不会重新抓数据。
+### 好价提醒条件
 
-中继工作流支持 `wait_seconds` 输入参数，默认票价页约 6900 秒（约 2 小时）、巡逻 1500 秒（25 分钟），测试时可传小值。
+目前的监控范围：
 
-## 密钥与隐私
+| 场次 | 监控范围 |
+| --- | --- |
+| **12/25** | 一层看台（1F），且区域号必须为 **1–15 区** |
+| **12/27** | 任意楼层（1F、2F、Floor 内场均可） |
 
-- 仓库里**不含任何密钥**。微信推送用的 Server酱 SendKey 存在 GitHub Actions Secret `SERVERCHAN_SENDKEY` 里（仓库 Settings → Secrets and variables → Actions）。
-- 中继用的 `GITHUB_TOKEN` 是 GitHub 每次运行自动颁发的内置令牌，不需要手动配置。
-- 如果之前把 SendKey 或 PAT 明文贴到过聊天/代码里，建议去 sct.ftqq.com 重置 SendKey、到 GitHub 设置里撤销对应 PAT，并把新值更新到 Secret。
+- 单张价格：**≤ ₩300,000**
+- 只提醒仍在售的商品。
+- 12/26 当前不在监控范围内。
 
-## 改配置
+12/25 会同时核对 Ticketbay 的楼层标记和区域号。即使商品被标成 1F，若区域号不在 1–15 区或无法确认，也会排除，避免把二层区域误报成一层。
 
-- 巡逻日期/楼层/价格阈值：改 `cheap_alert.py` 顶部 `WATCH`（日期→楼层限制，`None`=该日任意楼层）/ `THRESHOLD`。
-- 抓取频率、排除日期、去重规则、通知渠道：改 `config.toml`。
-- 网页页尾更新说明：改 `更新说明.md`（只记结构性改动，日常数据/翻译补丁不写进去）。
+**以下情况会触发提醒：**
 
-改完提交到 `main` 分支，下一轮自动生效。
+- 首次发现符合条件的在售商品。
+- 同一商品链接降价至少 ₩20,000。
+- 商品消失至少 6 小时后重新出现。
+
+同一商品价格不变时不会每轮重复提醒。去重记录保存在 `data/cheap_alert_state.json`。
+
+---
+
+## 如何查看运行状态或手动启动
+
+打开仓库的 **[Actions 页面](https://github.com/coconutjusseu/tkb-monitor/actions)**，可以查看每轮运行记录和报错日志。
+
+需要手动运行时：
+
+1. 进入仓库的 Actions 页面。
+2. 在左侧选择对应任务：**首尔场票价页定时更新** 或 **THE BOYZ 25一层/27任意 好价巡逻**。
+3. 点击右侧 **Run workflow**，再点击绿色的 **Run workflow** 按钮。
+
+两项任务各自运行、各自接力。手动启动一次后，工作流会在每轮结束时安排下一轮。
+
+目前主要依靠工作流之间的接力维持运行：票价页更新约每 2 小时一轮，好价巡逻约每 25 分钟一轮。GitHub 云端任务可能排队，实际间隔会有波动，并非精确到秒。
+
+---
+
+## 微信提醒配置
+
+好价巡逻通过 **Server酱** 推送到微信。
+
+首次配置或更换 SendKey 时：
+
+1. 在 [Server酱](https://sct.ftqq.com/) 获取 SendKey。
+2. 打开 GitHub 仓库的 **Settings → Secrets and variables → Actions**。
+3. 新建 Repository secret：
+   - Name：`SERVERCHAN_SENDKEY`
+   - Secret：填入 Server酱的 SendKey。
+
+密钥只应保存在 GitHub Secrets 中，不要写进代码、README 或公开聊天记录。没有配置 `SERVERCHAN_SENDKEY` 时，巡逻任务仍会运行，但不会收到微信提醒。
+
+---
+
+## 常用文件
+
+| 文件 | 用途 |
+| --- | --- |
+| `cloud_site.py` | 生成票价网页和 CSV |
+| `cheap_alert.py` | 低价筛选、去重和微信提醒 |
+| `config.toml` | Ticketbay 抓取参数及票价页配置 |
+| `ticket_monitor/` | 抓取、解析、页面渲染和备注翻译等核心模块 |
+| `site/index.html`、`site/index.csv` | 票价页数据 |
+| `reports/` | 票价页历史快照 |
+| `data/cheap_alert_state.json` | 低价提醒去重状态 |
+| `.github/workflows/` | GitHub Actions 自动任务与接力任务 |
+| `更新说明.md` | 票价网页页尾显示的更新记录 |
+
+### 修改监控条件
+
+监控日期、楼层范围和价格上限定义在 `cheap_alert.py` 顶部的 `WATCH` 和 `THRESHOLD`。提醒去重规则也在该文件中维护。
+
+修改后提交到 `main` 分支，后续运行会使用新配置。
+
+---
+
+## 使用说明
+
+- 票价和库存来自 Ticketbay 公开页面，可能随时变化；网页数据和微信提醒均不代表商品仍可购买。
+- 收到提醒后，请打开商品详情核对场次、楼层、排数、票数、交付方式和卖家备注，再自行判断是否购买。
+- 本项目只整理公开挂牌信息，不验证卖家资质、不担保交易，也不会替用户下单。
