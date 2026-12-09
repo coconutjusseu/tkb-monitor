@@ -24,12 +24,11 @@ jobs:
       - name: 触发好价巡逻
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WAIT: ${{ github.event.inputs.wait_seconds || '1500' }}
         run: |
           curl -sS -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/${{ github.repository }}/actions/workflows/cheap-alert.yml/dispatches" \
-            -d "{\"ref\":\"${{ github.ref_name }}\",\"inputs\":{\"wait_seconds\":\"$WAIT\"}}"
-          echo "已触发好价巡逻（wait=$WAIT）"
+            -d "{\"ref\":\"${{ github.ref_name }}\"}"
+          echo "已触发好价巡逻"
