@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""12/25 一层、12/27 任意楼层 30 万원以下好价巡逻。
+"""12/25 一层、12/27 任意楼层 30 万원及以下好价巡逻。
 
 单独跑，不写票价页快照、不碰 reports/share/，所以不会污染线上页的对比基准。
 
 规则（用户 2026-12-09 定义）：
     - 12/25：只看一层看台 1층 (1F)
     - 12/27：任意楼层（一层 / 二层 / 内场都算）
-    - 价格死线：两个日期都是单张价 < 30 万원
+    - 价格死线：两个日期都是单张价 ≤ 30 万원
 
 用法：
     python cheap_alert.py                       # 本地跑，命中只打印
@@ -44,7 +44,7 @@ WATCH: dict[str, str | None] = {
     "2026-12-25": "1층 (1F)",
     "2026-12-27": None,
 }
-THRESHOLD = 300_000          # 单张价 < 30 万원（死线，两个日期一致）
+THRESHOLD = 300_000          # 单张价 ≤ 30 万원（死线，两个日期一致）
 DROP_ABS = 20_000            # 同链接降价 2 万원以上再提醒
 REAPPEAR_HOURS = 6           # 消失 6 小时后重挂，视为新机会
 DETAIL = "https://www.ticketbay.co.kr/deal/detail?deal_seq=%d"
@@ -143,7 +143,7 @@ def main() -> int:
         if floor_limit is not None and r.get("floor") != floor_limit:
             continue
         price = int(r.get("price") or 0)
-        if price <= 0 or price >= THRESHOLD:
+        if price <= 0 or price > THRESHOLD:
             continue
         hits.append((price, r))
 
@@ -175,13 +175,13 @@ def main() -> int:
     _save_state(state)
 
     if not to_notify:
-        line = f"无新低价票 · 25一层/27任意 <{THRESHOLD:,}원 当前 {len(hits)} 条"
+        line = f"无新低价票 · 25一层/27任意 ≤{THRESHOLD:,}원 当前 {len(hits)} 条"
         if cheapest:
             line += f"，最低 {cheapest:,}원"
         print(line)
         return 0
 
-    lines = [f"【低价命中】{len(to_notify)} 张 · 25一层/27任意 <{THRESHOLD:,}원"]
+    lines = [f"【低价命中】{len(to_notify)} 张 · 25一层/27任意 ≤{THRESHOLD:,}원"]
     for price, r, why in to_notify:
         day = r["perform_date"][:10]
         tm = r["perform_date"][11:16]
