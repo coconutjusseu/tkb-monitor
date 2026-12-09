@@ -69,9 +69,10 @@ jobs:
             git push origin HEAD:${{ github.ref_name }}
           fi
 
-      # 无论本次成功/跳过都排下一次，链条不会断
+      # 只有真正执行更新才排下一次；SKIP 不排，避免 relay 堆积空转。
+      # relay sleep 115 分钟 > gate 105 分钟，正常链条每轮都会 RUN，不会断链。
       - name: 排下一次更新（2 小时后）
-        if: always()
+        if: always() && steps.gate.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
