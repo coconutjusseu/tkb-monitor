@@ -166,9 +166,12 @@ def main() -> int:
             rec["notified_price"] = price
             to_notify.append((price, r, why))
 
-    # 清理 30 天没见过的记录
+    # 清理 30 天没见过的记录（跳过 last_error_alert_at 等非记录键，避免字符串 .get 崩溃）
     for key in list(state):
-        seen = _dt(state[key].get("last_seen_at"))
+        rec = state[key]
+        if not isinstance(rec, dict):
+            continue
+        seen = _dt(rec.get("last_seen_at"))
         if seen and now - seen > timedelta(days=30):
             del state[key]
 
