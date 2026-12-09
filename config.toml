@@ -26,7 +26,7 @@ stop_when_price_above_threshold = true
 
 
 [filter]
-# 价格阈值（원）。低于此值才通知
+# 价格阈值（원）。不高于此值才通知（含等于阈值）
 max_price = 200000
 
 # 比较哪个价格：price = 单张价（默认） / total_price = 整单总价
