@@ -4,6 +4,14 @@ name: THE BOYZ 25/26 一层好价巡逻
 # 每次巡逻结束 dispatch cheap-relay，relay 等 25 分钟后 dispatch 回本工作流。
 # 依然保留 schedule 作为备用（万一 GitHub 修好了）。
 on:
+  # 监控代码或规则更新后自动启动一次巡逻，也用于首次部署时引导自我接力链。
+  push:
+    branches: [main]
+    paths:
+      - "cheap_alert.py"
+      - "ticket_monitor/**"
+      - "config.toml"
+      - ".github/workflows/cheap-alert.yml"
   workflow_dispatch:
     inputs:
       wait_seconds:
