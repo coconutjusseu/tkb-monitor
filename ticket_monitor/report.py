@@ -246,7 +246,7 @@ def _floor_of(r: dict, name: str) -> str:
 
 def _location(r: dict) -> str:
     name = _norm(r.get("name")).replace("(존/블럭)", "").strip()
-    return " · ".join(p for p in (_floor_of(r, name), name) if p)
+    return " · ".join(p for p in (_floor_of(r, name), name.replace("구역", "区")) if p)
 
 
 def _location_short(r: dict) -> str:
@@ -317,7 +317,7 @@ def _loc_cell(r: dict) -> str:
     """列表用短位置：楼层 · 区域 · 排号，和参考版一致。"""
     zone = _zone(r)
     seat = _norm(r.get("seat_number"))
-    parts = [p for p in (_floor_of(r, zone), zone, seat) if p]
+    parts = [p for p in (_floor_of(r, zone), zone.replace("구역", "区"), seat) if p]
     return " · ".join(parts)
 
 
@@ -350,7 +350,7 @@ def _content(r: dict) -> str:
     bits.append(f"{qty}张连座" if r.get("is_together") == "YES" and qty > 1 else f"{qty}张")
     g = r.get("grade", "")
     if g:
-        bits.append(g)
+        bits.append(GRADE.get(g, g))
     lp = r.get("list_price") or 0
     if lp:
         bits.append(f"溢价 {(r['price'] - lp) / lp * 100:+.0f}%")
@@ -730,7 +730,7 @@ def render(records: dict[int, dict], meta: dict, rate: Decimal, fx_src: str,
             w.writerow([d, _weekday(d), r["perform_date"][11:16],
                         r["price"], str(_cny(r["price"], rate)),
                         chg_txt,
-                        _floor_tag(r), _zone(r), _loc_cell(r),
+                        _floor_tag(r), _zone(r).replace("구역", "区"), _loc_cell(r),
                         _content(r), note, note_cn, r["id"]])
 
     # ---- 场次标签（带条数，兼作汇总）
@@ -780,7 +780,7 @@ def render(records: dict[int, dict], meta: dict, rate: Decimal, fx_src: str,
                   f'全部<i>{len(rows)}</i></button>']
     for z in sorted(zone_cnt, key=_zone_key):
         chips_zone.append(f'<button class="chip" data-kind="zone" data-val="{_esc(z)}">'
-                          f'{_esc(z)}<i>{zone_cnt[z]}</i></button>')
+                          f'{_esc(z.replace("구역", "区"))}<i>{zone_cnt[z]}</i></button>')
 
     # ---- 楼层 ↔ 区域映射：给前端做联动用，直接由数据生成，保证与标签/表格一致
     floor_zones = {
