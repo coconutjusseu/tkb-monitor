@@ -1,7 +1,12 @@
 # -*- coding: utf-8 -*-
-"""12/25、12/26 一层 30 万원以下好价巡逻。
+"""12/25 一层、12/27 任意楼层 30 万원以下好价巡逻。
 
 单独跑，不写票价页快照、不碰 reports/share/，所以不会污染线上页的对比基准。
+
+规则（用户 2026-12-09 定义）：
+    - 12/25：只看一层看台 1층 (1F)
+    - 12/27：任意楼层（一层 / 二层 / 内场都算）
+    - 价格死线：两个日期都是单张价 < 30 万원
 
 用法：
     python cheap_alert.py                       # 本地跑，命中只打印
@@ -32,12 +37,24 @@ ROOT = Path(__file__).resolve().parent
 STATE = Path(os.environ.get("CHEAP_ALERT_STATE") or str(ROOT / "data" / "cheap_alert_state.json"))
 SENDKEY = os.environ.get("SERVERCHAN_SENDKEY", "").strip()
 DRYRUN = os.environ.get("CHEAP_ALERT_DRYRUN", "") == "1"
-DATES = {"2026-12-25", "2026-12-26"}
-FLOOR = "1층 (1F)"          # TKB 原始字段：一层看台
-THRESHOLD = 300_000          # 单张价 ≤ 30 万원
+
+# 巡逻规则：日期 -> 楼层限制。None = 该日期任意楼层都盯。
+# 25 只盯一层看台；27 任意楼层（一层 / 二层 / 内场都算）。
+WATCH: dict[str, str | None] = {
+    "2026-12-25": "1층 (1F)",
+    "2026-12-27": None,
+}
+THRESHOLD = 300_000          # 单张价 < 30 万원（死线，两个日期一致）
 DROP_ABS = 20_000            # 同链接降价 2 万원以上再提醒
 REAPPEAR_HOURS = 6           # 消失 6 小时后重挂，视为新机会
 DETAIL = "https://www.ticketbay.co.kr/deal/detail?deal_seq=%d"
+
+
+def _floor_tag(r: dict) -> str:
+    """从 floor 原始字段取 ASCII 楼层标记，如 1F / 2F / Floor。"""
+    raw = str(r.get("floor") or "")
+    m = re.search(r"\(([^)]+)\)", raw)
+    return m.group(1) if m else raw
 
 
 def _load_state() -> dict:
@@ -98,24 +115,6 @@ def _should_notify(rec: dict | None, price: int, now: datetime) -> tuple[bool, s
     return False, ""
 
 
-def _is_1f(r: dict) -> bool:
-    """优先按区域号判楼层，避免 Ticketbay 偶尔把 2F 区域错标为 1F。"""
-    area = str(r.get("area") or "").strip()
-    name = str(r.get("name") or "").strip()
-    if area.startswith("Floor") or name.startswith("Floor"):
-        return False
-    if area.isdigit():
-        zone = int(area)
-    else:
-        match = re.search(r"(?<!\d)(\d{1,2})\s*(?:구역|区)", f"{area} {name}")
-        if match:
-            zone = int(match.group(1))
-        else:
-            # 区域号无法确认时宁可不报，避免把错标楼层的二层票推给用户。
-            return False
-    return 1 <= zone <= 15
-
-
 def main() -> int:
     cfg = load_config()
     logger = setup_logger(cfg)
@@ -137,20 +136,18 @@ def main() -> int:
 
     hits = []
     for r in records.values():
-        perform_date = str(r.get("perform_date") or r.get("start_perform_date") or "")
-        if perform_date[:10] not in DATES:
+        day = r.get("perform_date", "")[:10]
+        if day not in WATCH:
             continue
-        status = str(r.get("product_status") or "").upper()
-        if status and status != "SALE":
-            continue
-        if not _is_1f(r):
+        floor_limit = WATCH[day]
+        if floor_limit is not None and r.get("floor") != floor_limit:
             continue
         price = int(r.get("price") or 0)
-        if price <= 0 or price > THRESHOLD:
+        if price <= 0 or price >= THRESHOLD:
             continue
         hits.append((price, r))
 
-    hits.sort(key=lambda x: (str(x[1].get("perform_date") or x[1].get("start_perform_date") or "")[:10], x[0]))
+    hits.sort(key=lambda x: (x[1]["perform_date"][:10], x[0]))
     cheapest = hits[0][0] if hits else None
 
     now = datetime.now()
@@ -178,38 +175,28 @@ def main() -> int:
     _save_state(state)
 
     if not to_notify:
-        line = f"无新低价票 · 25/26 一层 ≤{THRESHOLD:,}원 当前 {len(hits)} 条"
+        line = f"无新低价票 · 25一层/27任意 <{THRESHOLD:,}원 当前 {len(hits)} 条"
         if cheapest:
             line += f"，最低 {cheapest:,}원"
         print(line)
         return 0
 
-    lines = [f"【低价命中】{len(to_notify)} 张 · 12/25-26 一层 <{THRESHOLD:,}원"]
+    lines = [f"【低价命中】{len(to_notify)} 张 · 25一层/27任意 <{THRESHOLD:,}원"]
     for price, r, why in to_notify:
-        perform_date = str(r.get("perform_date") or r.get("start_perform_date") or "")
-        day = perform_date[:10]
-        tm = perform_date[11:16]
-        area = str(r.get("area") or "").strip()
-        area_label = f"{area}区" if area.isdigit() else area.replace("구역", "区")
+        day = r["perform_date"][:10]
+        tm = r["perform_date"][11:16]
+        area = str(r.get("area") or "")
         seat = str(r.get("name") or "").strip()
-        qty = int(r.get("sale_quantity") or 1)
-        together = "连座" if qty > 1 and r.get("is_together") == "YES" else ("多张" if qty > 1 else "单张")
-        ways = [label for key, label in (("is_use_delivery", "配送"), ("is_use_field", "现场"),
-                                         ("is_use_immediately", "即时"), ("is_use_etc", "其它"))
-                if r.get(key) == "YES"]
-        delivery = "/".join(ways) if ways else "交付方式未注明"
         note = str(r.get("description") or "").replace("\n", " ").strip()
         note_cn = translate_note(note)[:60] if note else ""
         lines.append(f"- {day} {tm} · {price:,}원（约 ¥{price * 0.005063:.0f}）· {why}")
-        lines.append(f"  {area_label} {seat} · {qty}张{together} · {delivery}")
-        if note_cn:
-            lines.append(f"  备注：{note_cn}")
+        lines.append(f"  {_floor_tag(r)} {area}区 {seat} · {note_cn}")
         lines.append(f"  {DETAIL % int(r['id'])}")
     lines.append(f"抓取 {meta.get('fetched_at', '')} · 全站 {len(records)} 条")
     print("\n".join(lines))
 
     _push_wechat(
-        f"THE BOYZ 25/26 一层低价 · {len(to_notify)} 张",
+        f"THE BOYZ 25一层/27任意低价 · {len(to_notify)} 张",
         "\n\n".join(lines),
     )
     return 0
