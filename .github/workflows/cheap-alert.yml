@@ -1,6 +1,6 @@
 name: THE BOYZ 25一层/27任意 好价巡逻
 
-# 规则见 cheap_alert.py 顶部：12/25 只看一层(1F)、12/27 任意楼层，死线同为 ≤30万원。
+# 规则见 cheap_alert.py 顶部：12/25 只看一层(1F 且区域号 1–15)、12/27 任意楼层，死线同为 ≤30万원。
 # GitHub 本仓库的 schedule 调度器实测从不触发，改用自我接力：
 # 每次巡逻结束 dispatch cheap-relay，relay 等 25 分钟后 dispatch 回本工作流。
 # 依然保留 schedule 作为备用（万一 GitHub 修好了）。
