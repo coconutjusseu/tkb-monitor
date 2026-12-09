@@ -57,6 +57,19 @@ def _floor_tag(r: dict) -> str:
     return m.group(1) if m else raw
 
 
+def _is_valid_1f_area(r: dict) -> bool:
+    """1F 只接受 1–15 区；楼层字段误标时，以区域号再次兜底校验。"""
+    raw_area = str(r.get("area") or "").strip()
+    m = re.search(r"\d+", raw_area)
+    if not m:
+        # area 字段缺失时，从座位名称中提取区域号；无法确认则不放行
+        m = re.search(r"(\d+)\s*(?:구역|区)", str(r.get("name") or ""))
+    if not m:
+        return False
+    area_no = int(m.group(1))
+    return 1 <= area_no <= 15
+
+
 def _load_state() -> dict:
     try:
         return json.loads(STATE.read_text(encoding="utf-8"))
