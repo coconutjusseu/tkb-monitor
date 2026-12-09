@@ -26,8 +26,8 @@ def judge(t: Ticket, f: FilterCfg) -> Verdict:
     if t.status not in f.allowed_status:
         return Verdict(False, f"状态 {t.status or '未知'} 不在 {f.allowed_status}", eff)
 
-    if eff >= f.max_price:
-        return Verdict(False, f"价格 {eff:,} ≥ 阈值 {f.max_price:,}", eff)
+    if eff > f.max_price:
+        return Verdict(False, f"价格 {eff:,} > 阈值 {f.max_price:,}", eff)
 
     if t.day.day in f.exclude_month_days:
         return Verdict(False, f"{t.month_day} 命中排除日（每月 {t.day.day} 日）", eff)
