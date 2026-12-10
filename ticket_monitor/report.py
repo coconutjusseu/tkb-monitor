@@ -823,9 +823,17 @@ def render(records: dict[int, dict], meta: dict, rate: Decimal, fx_src: str,
                         '</td>'
                     )
                 else:
-                    # 无译文（非韩文备注）：原文本身即主内容，无需折叠
-                    note_cell = (f'<td class="c-note"><span class="note-txt" '
-                                 f'title="{_esc(note)}">{_esc(note)}</span></td>')
+                    # 含韩文但短语词典翻不出整句：不硬拼成中韩混排（那是页面故障观感），
+                    # 而是淡色显示原文 + 蓝色「原文」标记，明示这是卖家原文、暂未译出。
+                    if has_hangul(note):
+                        note_cell = (
+                            f'<td class="c-note"><span class="note-raw" '
+                            f'title="{_esc(note)}"><i>原文</i>{_esc(note)}</span></td>'
+                        )
+                    else:
+                        # 非韩文备注（英文/数字等）：原文本身即主内容，无需折叠
+                        note_cell = (f'<td class="c-note"><span class="note-txt" '
+                                     f'title="{_esc(note)}">{_esc(note)}</span></td>')
             else:
                 note_cell = '<td class="c-note"><span class="muted">—</span></td>'
             trs.append(
@@ -1023,6 +1031,11 @@ tbody tr[hidden]{display:none}
   margin-top:3px;white-space:nowrap}
 .c-note{color:var(--ink2);font-size:12px;word-break:break-word}
 .note-txt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* 翻不出的韩文原文：淡色 + 「原文」标记，明示未译，不与中文混排 */
+.note-raw{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+  color:var(--ink3)}
+.note-raw i{font-style:normal;font-size:10px;color:var(--accent);background:var(--accent-soft);
+  border-radius:3px;padding:0 4px;margin-right:4px;vertical-align:1px}
 /* 韩文原文：默认折叠成一行小字，点开核对；淡色显示，提示以原文为准 */
 .note-tr{margin-top:4px}
 .note-tr summary{cursor:pointer;list-style:none;display:inline-block;
