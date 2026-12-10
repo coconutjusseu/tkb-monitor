@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from ticket_monitor.config import load_config
@@ -21,7 +22,48 @@ SITE = ROOT / "site"
 # 文件名必须匹配 load_prev_prices 的 snapshot_ticketbay_7002_*.json 规则，
 # 且每轮覆盖自己，下一轮才能把上一轮当基准。
 SNAPSHOT = REPORTS / "snapshot_ticketbay_7002_cloud.json"
+# 按日最低档案：{"2026-12-09": 130000, ...}，记录每个北京自然日全场出现过的最低价。
+# 每轮把当天最低更新进去（取更小值），页面用「昨天」的值显示「前日最低」。
+DAILY_LOW = REPORTS / "daily_low.json"
 TITLE = "THE BOYZ 2026 首尔场"
+
+
+def _update_daily_low(records: dict, fetched_at: str) -> dict:
+    """把本轮全场最低并入按日档案，返回更新后的档案。"""
+    try:
+        daily = json.loads(DAILY_LOW.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        daily = {}
+    prices = [int(r["price"]) for r in records.values() if r.get("price")]
+    if not prices or not fetched_at:
+        return daily
+    day = fetched_at[:10]
+    cur = min(prices)
+    prev = daily.get(day)
+    daily[day] = cur if prev is None else min(int(prev), cur)
+    # 只保留最近 14 天，避免文件无限增长
+    for old in sorted(daily)[:-14]:
+        daily.pop(old, None)
+    try:
+        DAILY_LOW.parent.mkdir(parents=True, exist_ok=True)
+        DAILY_LOW.write_text(json.dumps(daily, ensure_ascii=False, indent=0),
+                             encoding="utf-8")
+    except OSError:
+        pass
+    return daily
+
+
+def _prev_day_low(daily: dict, fetched_at: str) -> tuple[int | None, str]:
+    """取 fetched_at 前一天的全天最低，返回 (最低价, 标签如 '12-09')。"""
+    try:
+        day = datetime.strptime(fetched_at[:10], "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return None, ""
+    prev = day - timedelta(days=1)
+    key = prev.isoformat()
+    if key in daily:
+        return int(daily[key]), f"{key[5:]}"
+    return None, ""
 
 
 def main() -> int:
@@ -61,12 +103,24 @@ def main() -> int:
         print("【票价页生成失败】抓取 0 条，保留上一版")
         return 2
 
+    # 前日最低：更新按日档案后取「昨天」的值（--from-json 重出时不改动档案）
+    fetched_at = meta.get("fetched_at", "")
+    if from_json is None:
+        daily = _update_daily_low(records, fetched_at)
+    else:
+        try:
+            daily = json.loads(DAILY_LOW.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            daily = {}
+    prev_day_low, prev_day_label = _prev_day_low(daily, fetched_at)
+
     rate, fx_src = fetch_fx(logger)
     out_dir = SITE
     html_path, csv_path = render(
         records, meta, rate, fx_src, out_dir, [],
         title=TITLE, filename="index",
         prev_prices=prev_prices, prev_time=prev_time,
+        prev_day_low=prev_day_low, prev_day_label=prev_day_label,
     )
 
     if from_json is None:
