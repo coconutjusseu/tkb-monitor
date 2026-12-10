@@ -680,7 +680,8 @@ def _viz_block(rows: list[dict], dates: list[str], by_date: dict[str, list[dict]
 def render(records: dict[int, dict], meta: dict, rate: Decimal, fx_src: str,
            out_dir: Path, skip_days: list[int] | None = None,
            title: str | None = None, filename: str = "ticketbay_7002_by_date",
-           prev_prices: dict[int, int] | None = None, prev_time: str = ""
+           prev_prices: dict[int, int] | None = None, prev_time: str = "",
+           prev_day_low: int | None = None, prev_day_label: str = ""
            ) -> tuple[Path, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     rows = sorted(records.values(), key=_row_key)
@@ -697,18 +698,24 @@ def render(records: dict[int, dict], meta: dict, rate: Decimal, fx_src: str,
     def money(v: int) -> str:
         return f"{v:,}"
 
-    # 上一份快照的最低价：与「全场最低」同口径（全场单张最低），供第四张卡片对比。
-    # 时间同天只写时:分，跨天才带月-日，避免小卡片里被截断。
-    prev_low = money(min(prev_prices.values())) if prev_prices else "—"
-    prev_stamp = ""
-    if prev_time:
-        m = re.match(r"(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})", prev_time)
-        if m:
-            cur_day = (meta.get("fetched_at") or "")[:10]
-            prev_stamp = (m.group(2) if m.group(1) == cur_day
-                          else f"{m.group(1)[5:]} {m.group(2)}")
-        else:
-            prev_stamp = prev_time[:16]
+    # 第四张卡片「前日最低」：前一天（北京自然日）全天出现过的最低价。
+    # 由 cloud_site 的按日最低档案算出并传入；本地无档案时退回「上一份快照最低」。
+    if prev_day_low is not None:
+        prev_low = money(prev_day_low)
+        prev_stamp = prev_day_label
+    else:
+        # 兜底：与「全场最低」同口径（全场单张最低），供第四张卡片对比。
+        # 时间同天只写时:分，跨天才带月-日，避免小卡片里被截断。
+        prev_low = money(min(prev_prices.values())) if prev_prices else "—"
+        prev_stamp = ""
+        if prev_time:
+            m = re.match(r"(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})", prev_time)
+            if m:
+                cur_day = (meta.get("fetched_at") or "")[:10]
+                prev_stamp = (m.group(2) if m.group(1) == cur_day
+                              else f"{m.group(1)[5:]} {m.group(2)}")
+            else:
+                prev_stamp = prev_time[:16]
 
     # 涨跌：同一 tkb 链接（按 id）与上一份快照比。跌=绿（对买家有利），涨=红，新挂出=黄。
     # 约定：站点用韩元，1원 的变动也标出来，但只显示有变化的，持平不显示。
@@ -1102,18 +1109,18 @@ footer{margin-top:16px;color:var(--ink3);font-size:11.8px;line-height:1.8}
 
 <div class="dbar">
   <span class="ic">⚠️</span>
-  <div><b>非官方数据整理，仅供参考，不构成购买建议。</b><br>
-  数据来源于 Ticketbay 公开页面，与平台、主办方、艺人及官方票务无任何关联。<br>
-  票价及库存可能随时变动，实际信息请以 Ticketbay 站点实时页面为准。<br>
-  如页面数据长时间未更新，可点击右上角「重新整理」刷新数据。<br>
-  备注默认显示中文翻译，点击「原文」可展开查看韩文内容，请以韩文原文为准。</div>
+  <div><b>非官方信息整理，仅供参考，不构成购买建议。</b><br>
+  数据整理自 Ticketbay 公开页面，与 Ticketbay 平台、主办方、艺人及官方票务无关。<br>
+  票价及库存信息可能随时变动，请以 Ticketbay 站点实时页面为准。<br>
+  页面通常每两小时自动更新一次。如数据长时间未更新，可点击右上角「重新整理」手动刷新。<br>
+  备注默认显示中文翻译，点击「原文」可展开查看韩文原文。翻译仅供理解参考，具体内容请以韩文原文为准。</div>
 </div>
 
 <div class="cards">
   <div class="card"><div class="k">收录 / 在售</div><div class="v">@@N@@/@@GRAND@@<small>条</small></div></div>
   <div class="card"><div class="k">在售均价</div><div class="v">@@AVG@@<small>원 ≈¥@@AVGCNY@@</small></div></div>
   <div class="card"><div class="k">全场最低</div><div class="v">@@LOW@@<small>원 ≈¥@@LOWCNY@@</small></div></div>
-  <div class="card"><div class="k">上次最低</div><div class="v">@@PREVLOW@@<small>원 · @@PREVSTAMP@@</small></div></div>
+  <div class="card"><div class="k">前日最低</div><div class="v">@@PREVLOW@@<small>원 · @@PREVSTAMP@@</small></div></div>
 </div>
 
 <div class="filters">
