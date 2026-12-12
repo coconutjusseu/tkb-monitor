@@ -14,8 +14,9 @@ permissions:
   contents: write
   actions: write
 
+# 与好价巡逻拆成独立并发组：避免密集巡逻把本任务挤出队列、导致排下一轮的步骤不执行而断链
 concurrency:
-  group: tkb-cloud
+  group: tkb-site
   cancel-in-progress: false
 
 jobs:
@@ -69,10 +70,10 @@ jobs:
             git push origin HEAD:${{ github.ref_name }}
           fi
 
-      # 只有真正执行更新才排下一次；SKIP 不排，避免 relay 堆积空转。
-      # relay sleep 115 分钟 > gate 105 分钟，正常链条每轮都会 RUN，不会断链。
+      # 无论本轮执行、SKIP 还是异常，都无条件排下一轮，杜绝因 SKIP 排队取消导致断链。
+      # relay 已加并发锁（同一时刻只留一个），即使被多次触发也不会堆积。
       - name: 排下一次更新（2 小时后）
-        if: always() && steps.gate.outputs.run == 'true'
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
