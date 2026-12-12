@@ -19,9 +19,9 @@ permissions:
   contents: write
   actions: write
 
-# 与票价页更新共用 group：两者都会 push 仓库，串行避免 git 冲突
+# 与票价页更新拆成不同并发组：两者写不同文件，互不挤占，避免巡逻高峰期把票价更新饿死
 concurrency:
-  group: tkb-cloud
+  group: tkb-alert
   cancel-in-progress: false
 
 jobs:
