@@ -13,6 +13,11 @@ on:
 permissions:
   actions: write
 
+# 关键防堆积锁：同时只允许一个巡逻中继在等待，后来者会顶替旧的，杜绝中继越积越多
+concurrency:
+  group: tkb-cheap-relay
+  cancel-in-progress: true
+
 jobs:
   relay:
     runs-on: ubuntu-latest
