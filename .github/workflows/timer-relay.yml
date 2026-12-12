@@ -15,6 +15,11 @@ on:
 permissions:
   actions: write
 
+# 同时只允许一个定时中继在等待，防止重复触发导致堆积
+concurrency:
+  group: tkb-timer-relay
+  cancel-in-progress: true
+
 jobs:
   relay:
     runs-on: ubuntu-latest
