@@ -706,6 +706,12 @@ def translate(text: str) -> str:
     out = re.sub(r"(?<=[\u4e00-\u9fff])의", "的", out)
     out = re.sub(r"(?<=[\u4e00-\u9fff])면", "的话", out)
     out = re.sub(r"\s{2,}", " ", out).strip(" ,/·、")
+    # 韩文原文按词空格书写，逐词替换后中文不需要空格分词；
+    # 去掉「门票 购买 当天」这类散装空格。中文↔数字/英文之间的空格保留
+    # （Global ok、12月 24日、1N<15 等照旧可读）。
+    out = re.sub(r"(?<=[\u4e00-\u9fff]) +(?=[\u4e00-\u9fff])", "", out)
+    out = re.sub(r"(?<=[\u4e00-\u9fff]) +(?=[，。！？、）】,.!?;:])", "", out)
+    out = re.sub(r"(?<=[，。！？、）】,.!?;:]) +(?=[\u4e00-\u9fff])", "", out)
     # 一个词都没翻出来 -> 不给译文，只保留原文，避免误导
     if not out or out == s:
         return ""
