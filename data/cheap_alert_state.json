@@ -36,7 +36,7 @@
     "notified_price": 290000
   },
   "10058110": {
-    "last_seen_at": "2026-12-21T10:01:14",
+    "last_seen_at": "2026-12-21T10:26:31",
     "notified_at": "2026-12-20T22:22:36",
     "notified_price": 280000
   },
@@ -44,5 +44,10 @@
     "last_seen_at": "2026-12-18T22:06:49",
     "notified_at": "2026-12-18T21:41:16",
     "notified_price": 300000
+  },
+  "10064716": {
+    "last_seen_at": "2026-12-21T10:26:31",
+    "notified_at": "2026-12-21T10:26:31",
+    "notified_price": 180000
   }
 }
