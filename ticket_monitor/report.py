@@ -26,6 +26,12 @@ from .fetcher import FetchError, http_get
 from .note_cn import translate as translate_note
 from .note_cn import has_hangul
 from .parser import parse_listing
+from .show import load_show
+
+
+def _default_title() -> str:
+    """标题缺省值：取 show.toml 的 title（命令行 --title 可覆盖）。"""
+    return load_show().title
 
 WEEKDAY = {0: "周一", 1: "周二", 2: "周三", 3: "周四", 4: "周五", 5: "周六", 6: "周日"}
 GRADE = {"지정석": "指定席", "자유석": "自由席", "스탠딩": "站席", "입석": "站席"}
@@ -173,7 +179,7 @@ def load_prev_prices(reports_dir: Path, exclude: Path | None = None
     同一条 listing，绝不能按位置配对算涨跌；不同 id 一律视为「新挂出」。
     """
     cands = []
-    for p in reports_dir.glob("snapshot_ticketbay_7002_*.json"):
+    for p in reports_dir.glob("snapshot_ticketbay_*.json"):
         if exclude and p.resolve() == exclude.resolve():
             continue
         try:
@@ -679,7 +685,7 @@ def _viz_block(rows: list[dict], dates: list[str], by_date: dict[str, list[dict]
 
 def render(records: dict[int, dict], meta: dict, rate: Decimal, fx_src: str,
            out_dir: Path, skip_days: list[int] | None = None,
-           title: str | None = None, filename: str = "ticketbay_7002_by_date",
+           title: str | None = None, filename: str = "ticketbay_by_date",
            prev_prices: dict[int, int] | None = None, prev_time: str = "",
            prev_day_low: int | None = None, prev_day_label: str = ""
            ) -> tuple[Path, Path]:
@@ -880,7 +886,7 @@ def render(records: dict[int, dict], meta: dict, rate: Decimal, fx_src: str,
     # 这里只做「当前在售」口径，卡片标题写明「在售均价」，避免被读成成交价。
     avg_price = int(round(sum(all_price) / len(all_price))) if all_price else 0
     # 自动化不带 --title 时也用固定英文标题，避免取到快照里的韩语商品名
-    product = title or "THE BOYZ 2026 首尔场"
+    product = title or _default_title()
     face = Counter(r.get("list_price") or 0 for r in rows).most_common(1)
     face = face[0][0] if face and face[0][0] else 0
 
@@ -1153,7 +1159,7 @@ footer{margin-top:16px;color:var(--ink3);font-size:11.8px;line-height:1.8}
   <summary>免责声明 <span>非官方整理，仅供参考，不作购买推荐 · 点开查看完整条款</span></summary>
   <div class="legal-body">
   <ol>
-    <li><b>数据来源与非官方性。</b>本页仅整理 ticketbay.co.kr 商品页（product 7002）<b>对未登录访客公开</b>的信息，未绕过登录、验证或风控；由个人整理，与 Ticketbay、主办方、艺人及官方票务<b>无任何隶属、代理或授权关系</b>，演出名称仅用于说明数据对象。</li>
+    <li><b>数据来源与非官方性。</b>本页仅整理 ticketbay.co.kr 商品页（对应商品页）<b>对未登录访客公开</b>的信息，未绕过登录、验证或风控；由个人整理，与 Ticketbay、主办方、艺人及官方票务<b>无任何隶属、代理或授权关系</b>，演出名称仅用于说明数据对象。</li>
     <li><b>仅供参考，不作推荐。</b>本页不对任何记录作推荐、背书、担保或价格评估，「最低」「均价」「中位」「溢价」均为机械统计；其中<b>「在售均价」为当前全部在售记录单张价的算术平均</b>，站点不公开历史成交价，该值<b>不代表实际成交水平</b>，也不代表价格合理，<b>不构成购买建议</b>；是否购买由读者自行判断。</li>
     <li><b>涨跌对比口径。</b>「涨跌 / 新挂出」仅在<b>同一 tkb 商品链接</b>（详情页编号 id）之间与上一份快照对比；相同「x区x排」但 id 不同属于不同卖家的独立 listing，一律标「新」，<b>不按座位位置配对计算涨跌</b>。</li>
     <li><b>不保证准确、完整与及时。</b>数据由程序自动抓取，可能有延迟、遗漏或解析误差；记录可能已被修改、下架或售出，实际价格与可售状态<b>一律以站点实时页面为准</b>。</li>
@@ -1264,7 +1270,7 @@ footer{margin-top:16px;color:var(--ink3);font-size:11.8px;line-height:1.8}
       reveal(b);
     });
   });
-  // 直达链接：?d=2026-12-25&f=2F&z=25구역&z=26구역（f/z 可重复或逗号分隔）
+  // 直达链接：?d=<场次日期>&f=<楼层>&z=<区域>（f/z 可重复或逗号分隔）
   function chipExists(k,v){
     return !!document.querySelector('.chip[data-kind="'+k+'"][data-val="'+v+'"]');
   }
