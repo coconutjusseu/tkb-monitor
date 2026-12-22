@@ -13,20 +13,22 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from ticket_monitor.config import load_config
+from ticket_monitor.show import load_show
 from ticket_monitor.report import fetch_fx, harvest, load_prev_prices, render
 from ticket_monitor.runner import setup_logger
 
 ROOT = Path(__file__).resolve().parent
 REPORTS = ROOT / "reports"
 SITE = ROOT / "site"
-# 文件名必须匹配 load_prev_prices 的 snapshot_ticketbay_7002_*.json 规则，
+# 文件名必须匹配 load_prev_prices 的 snapshot_ticketbay_*.json 规则，
 # 且每轮覆盖自己，下一轮才能把上一轮当基准。
-SNAPSHOT = REPORTS / "snapshot_ticketbay_7002_cloud.json"
+SHOW = load_show()
+SNAPSHOT = REPORTS / f"{SHOW.snapshot_prefix}_cloud.json"
 # 按日最低档案在内存里维护，最终写进快照 meta.daily_low 随 workflow 一起提交，
 # 因此不需要额外文件、也不需要改 workflow 的 git add 列表。
 # 种子文件只用于历史回填（12-08 起），仓库里存在则并入，不存在则忽略。
 SEED_DAILY = REPORTS / "daily_low.json"
-TITLE = "THE BOYZ 2026 首尔场"
+TITLE = SHOW.title
 
 
 def _load_daily_archive() -> dict:
