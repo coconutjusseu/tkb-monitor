@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .show import load_show
+
 DEFAULT_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -15,7 +17,7 @@ DEFAULT_UA = (
 
 @dataclass
 class MonitorCfg:
-    product_id: int = 7002
+    product_id: int = 0  # 实际由 show.toml 提供
     base_url: str = "https://www.ticketbay.co.kr"
     interval_seconds: int = 300
     timeout_seconds: int = 20
@@ -122,6 +124,7 @@ def _section(raw: dict, name: str) -> dict:
 
 
 def load_config(path: str | Path | None = None) -> Config:
+    show = load_show()
     if path is None:
         path = Path(__file__).resolve().parent.parent / "config.toml"
     path = Path(path).resolve()
@@ -132,8 +135,8 @@ def load_config(path: str | Path | None = None) -> Config:
 
     m = _section(raw, "monitor")
     monitor = MonitorCfg(
-        product_id=int(_d(m, "product_id", 7002)),
-        base_url=str(_d(m, "base_url", "https://www.ticketbay.co.kr")).rstrip("/"),
+        product_id=int(_d(m, "product_id", show.product_id)),
+        base_url=str(_d(m, "base_url", show.base_url)).rstrip("/"),
         interval_seconds=max(30, int(_d(m, "interval_seconds", 900))),
         timeout_seconds=max(5, int(_d(m, "timeout_seconds", 20))),
         retries=max(1, int(_d(m, "retries", 3))),
