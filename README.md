@@ -143,6 +143,7 @@
    - `[publish]` / `[github]`：发布应用名、域名前缀，以及云端加载器指向的仓库地址。
 2. 不需要好价巡逻时，把 `[alert.watch]` 留空，并在 Actions 里禁用 `好价巡逻` 与 `巡逻中继` 两个工作流。
 3. 提交到 `main` 后，票价页更新链（`票价页定时更新` + `定时中继`）会自动按新配置抓取并出页。
+4. 若启用云端定时更新且换了商品编号，需在 GitHub 网页把 `.github/workflows/site-update.yml` 中 `git add` 的 `reports/snapshot_ticketbay_*_cloud.json` 确认与该编号匹配（用通配符 `* cloud.json` 可免改）。
 
 `config.toml` 是抓取频率、筛选、去重、通知渠道等通用运行参数，换场次一般不用动。
 本地生成票价页：`python -m ticket_monitor report --both --title "你的演出名"`；离线自检：`python -m ticket_monitor self-test`。
