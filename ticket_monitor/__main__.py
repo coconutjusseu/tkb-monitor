@@ -161,7 +161,7 @@ def cmd_report(args) -> int:
         # 顺手留一份快照：以后想重出表不必再抓站点
         try:
             snap_dir.mkdir(parents=True, exist_ok=True)
-            snap = snap_dir / f"snapshot_ticketbay_7002_{datetime.now():%Y-%m-%d_%H%M}.json"
+            snap = snap_dir / f"snapshot_ticketbay_{cfg.monitor.product_id}_{datetime.now():%Y-%m-%d_%H%M}.json"
             snap.write_text(json.dumps({"meta": meta, "rows": list(records.values())},
                                        ensure_ascii=False), encoding="utf-8")
             logger.info("快照已保存：%s", snap)
@@ -181,7 +181,7 @@ def cmd_report(args) -> int:
         jobs.append((cfg.root / "reports" / "share", [], "index", "分享页"))
     if args.both or not args.share:
         jobs.append((cfg.root / args.out, cfg.filter.exclude_month_days,
-                     "ticketbay_7002_by_date", "本地版"))
+                     f"ticketbay_{cfg.monitor.product_id}_by_date", "本地版"))
 
     print(f"记录 {len(records)} 条 · 汇率 {rate:.6f}")
     for out_dir, skip, filename, label in jobs:
