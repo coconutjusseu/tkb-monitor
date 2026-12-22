@@ -4,9 +4,8 @@
 # ============================================================
 
 [monitor]
-# 目标演出 ID（地址里 /product/7002/ 的那个数字）
-product_id = 7002
-base_url = "https://www.ticketbay.co.kr"
+# 演出 ID / 站点根地址统一在 show.toml（换场次只改 show.toml 一处）
+# 如需临时覆盖可在此显式写 product_id / base_url，否则留空默认读 show.toml
 
 # 检查频率（秒）。900 = 每 15 分钟。
 # 站点是 SSR，一轮通常只发 1~2 个请求，15 分钟足够灵敏且对站点友好。
