@@ -59,6 +59,7 @@ from pathlib import Path
 
 
 from ticket_monitor.config import load_config
+from ticket_monitor.show import load_show
 
 from ticket_monitor.note_cn import translate as translate_note
 
@@ -82,21 +83,23 @@ DRYRUN = os.environ.get("CHEAP_ALERT_DRYRUN", "") == "1"
 
 # 25 只盯一层看台；27 任意楼层（一层 / 二层 / 内场都算）。
 
-WATCH: dict[str, str | None] = {
+SHOW = load_show()
 
-    "2026-12-25": "1층 (1F)",
+WATCH: dict[str, str | None] = SHOW.watch
 
-    "2026-12-27": None,
+THRESHOLD = SHOW.threshold
 
-}
+DROP_ABS = SHOW.drop_abs
 
-THRESHOLD = 300_000          # 单张价 ≤ 30 万원（死线，两个日期一致）
+REAPPEAR_HOURS = SHOW.reappear_hours
 
-DROP_ABS = 20_000            # 同链接降价 2 万원以上再提醒
+DETAIL = SHOW.detail_url
 
-REAPPEAR_HOURS = 6           # 消失 6 小时后重挂，视为新机会
-
-DETAIL = "https://www.ticketbay.co.kr/deal/detail?deal_seq=%d"
+# 巡逻范围的一句话标签，用于通知文案
+WATCH_LABEL = " / ".join(
+    f"{d[5:]}一层" if fl else f"{d[5:]}任意"
+    for d, fl in WATCH.items()
+) or "好价巡逻"
 
 
 
@@ -367,7 +370,7 @@ def main() -> int:
 
     if not to_notify:
 
-        line = f"无新低价票 · 25一层/27任意 ≤{THRESHOLD:,}원 当前 {len(hits)} 条"
+        line = f"无新低价票 · {WATCH_LABEL} ≤{THRESHOLD:,}원 当前 {len(hits)} 条"
 
         if cheapest:
 
@@ -379,7 +382,7 @@ def main() -> int:
 
 
 
-    lines = [f"【低价命中】{len(to_notify)} 张 · 25一层/27任意 ≤{THRESHOLD:,}원"]
+    lines = [f"【低价命中】{len(to_notify)} 张 · {WATCH_LABEL} ≤{THRESHOLD:,}원"]
 
     for price, r, why in to_notify:
 
@@ -409,7 +412,7 @@ def main() -> int:
 
     _push_wechat(
 
-        f"THE BOYZ 25一层/27任意低价 · {len(to_notify)} 张",
+        f"{SHOW.title} 好价命中 · {len(to_notify)} 张",
 
         "\n\n".join(lines),
 
